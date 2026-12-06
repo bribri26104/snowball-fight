@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>❄️ 눈 덮인 숲 깃발 쟁탈전 (학급 온라인 멀티플레이)</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- 온라인 서버 실행 시 자동 제공되는 Socket.IO 클라이언트 (오프라인 단독 실행 시 무시) -->
+  <script src="/socket.io/socket.io.js"></script>
+</head>
+<body>
+  <div id="game-container"></div>
+
+  <!-- 좌측 상단 조작키 안내 & 소리 버튼 -->
+  <div class="floating-top-left">
+    <button id="btn-controls" class="btn btn-ghost">🎮 조작키 안내</button>
+    <button id="btn-mute" class="btn btn-ghost">🔊 소리 켜짐</button>
+    <button id="btn-back-lobby" class="btn btn-ghost" style="display:none;">🏠 대기실</button>
+  </div>
+
+  <!-- 대기실 화면 (학생 온라인 대기실 / 관리자 대기실 / 오프라인 싱글 연습 겸용) -->
+  <div id="lobby-overlay">
+    <div class="lobby-card">
+      <div class="lobby-header">
+        <div class="lobby-top-bar">
+          <span id="connection-pill" class="conn-pill offline">🔌 서버 연결 확인 중...</span>
+          <div class="mode-switch-group">
+            <button id="btn-mode-student" class="mode-tab active">🎒 학생 참가</button>
+            <button id="btn-mode-admin" class="mode-tab">👨‍🏫 관리자(선생님)</button>
+            <button id="btn-mode-solo" class="mode-tab">🤖 싱글 연습</button>
+          </div>
+        </div>
+        <h1>❄️ 눈 덮인 숲 깃발 쟁탈전</h1>
+        <p id="lobby-subtitle">닉네임과 캐릭터를 고른 뒤 <b>준비완료</b>를 누르세요! (최대 30명 · 5v5 동시 3경기)</p>
+      </div>
+
+      <!-- 1) 학생 온라인 대기실 뷰 -->
+      <div id="student-lobby-view">
+        <div class="lobby-grid">
+          <div class="panel-box">
+            <h3>👤 내 정보</h3>
+            <input id="input-nickname" class="input-text" type="text" maxlength="10" value="눈싸움대장" placeholder="닉네임을 입력하세요" />
+
+            <div class="ready-box">
+              <button id="btn-ready-toggle" class="btn btn-ready">✋ 준비완료 누르기</button>
+              <div id="student-wait-hint" class="wait-hint">준비완료를 누르면 선생님이 경기를 시작할 때 자동으로 팀이 편성됩니다.</div>
+            </div>
+
+            <h3 style="margin-top:14px;">
+              <span>🏫 대기실 현황</span>
+              <span id="student-ready-counter" class="ready-counter">0 / 0명 준비</span>
+            </h3>
+            <div id="student-roster" class="roster-mini"></div>
+          </div>
+
+          <div class="panel-box">
+            <h3>
+              <span>🧸 캐릭터 선택 <small id="char-count-badge" style="color:#38bdf8;font-weight:700;"></small></span>
+              <label class="upload-char-label" title="복셀 스튜디오에서 저장한 캐릭터 JSON을 바로 추가할 수 있어요">
+                ➕ JSON 추가
+                <input id="input-char-json" type="file" accept=".json" style="display:none;" />
+              </label>
+            </h3>
+            <div id="char-list" class="char-list"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2) 관리자(선생님) 대기실 뷰 -->
+      <div id="admin-lobby-view" style="display:none;">
+        <div class="admin-summary-bar">
+          <div>
+            <div class="admin-summary-title">👨‍🏫 학급 대기실 관리 (랜덤 5 vs 5 · 동시 최대 3경기)</div>
+            <div id="admin-split-preview" class="admin-summary-sub">학생들이 접속하면 경기장 편성 계획이 자동으로 표시됩니다.</div>
+          </div>
+          <div class="admin-summary-counts">
+            <span id="admin-ready-badge" class="admin-count-pill">준비완료 0 / 0명</span>
+          </div>
+        </div>
+
+        <div id="admin-roster-grid" class="admin-roster-grid"></div>
+
+        <div class="admin-actions">
+          <button id="btn-admin-start" class="btn btn-primary" disabled>🚀 전원 준비완료! 경기 시작하기</button>
+          <button id="btn-admin-force-start" class="btn btn-ghost" style="display:none;">⚡ 미준비 포함 강제 시작</button>
+        </div>
+      </div>
+
+      <!-- 3) 오프라인 싱글 연습 뷰 -->
+      <div id="solo-lobby-view" style="display:none;">
+        <div class="lobby-grid">
+          <div class="panel-box">
+            <h3>👤 싱글 연습 설정</h3>
+            <input id="input-solo-nickname" class="input-text" type="text" maxlength="10" value="눈싸움대장" placeholder="닉네임을 입력하세요" />
+            <div class="team-selector">
+              <button id="team-yellow" class="team-btn yellow active" data-team="yellow">🟡 노랑 팀</button>
+              <button id="team-purple" class="team-btn purple" data-team="purple">🟣 보라 팀</button>
+            </div>
+            <h3>👥 팀당 인원 (AI 포함)</h3>
+            <div class="size-selector">
+              <button class="size-btn" data-size="3">3 vs 3</button>
+              <button class="size-btn active" data-size="5">5 vs 5</button>
+              <button class="size-btn" data-size="6">6 vs 6</button>
+            </div>
+          </div>
+          <div class="panel-box">
+            <h3><span>🧸 캐릭터 선택</span></h3>
+            <div id="solo-char-list" class="char-list"></div>
+          </div>
+        </div>
+        <div class="lobby-footer">
+          <div class="proto-note">💡 서버 없이도 혼자서 AI와 연습할 수 있습니다.</div>
+          <button id="btn-start-solo" class="btn btn-primary">⛄ 싱글 연습 시작하기!</button>
+        </div>
+      </div>
+
+      <div class="lobby-footer" id="online-footer-note">
+        <div class="proto-note">
+          💡 WASD 이동 · IJKL 시점 · Shift 조준원 · Enter 눈 던지기 · E 아이템 · 홀수 팀은 AI 팀원이 자동 합류합니다!
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 관리자 실시간 3경기 중계 대시보드 -->
+  <div id="admin-dashboard-overlay">
+    <div class="admin-dash-card">
+      <div class="admin-dash-header">
+        <div>
+          <h2 id="admin-dash-title">📺 실시간 3경기 중계 대시보드 (라운드 1)</h2>
+          <p style="color:#94a3b8;font-size:0.9rem;">각 경기장의 스코어와 깃발 점령 현황이 실시간으로 업데이트됩니다.</p>
+        </div>
+        <button id="btn-admin-return-lobby" class="btn btn-primary">🔄 다음 라운드 대기실로 (전체 복귀)</button>
+      </div>
+
+      <div id="admin-arenas-grid" class="admin-arenas-grid"></div>
+
+      <div id="admin-class-awards" class="admin-class-awards" style="display:none;">
+        <h3>🏆 학급 전체 통합 연말 시상식</h3>
+        <div id="admin-class-awards-grid" class="awards-grid"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 인게임 HUD -->
+  <div id="hud-overlay">
+    <div class="hud-top-center">
+      <div id="arena-badge" class="arena-badge" style="display:none;">🏟️ 1경기장 · 노랑 팀</div>
+      <div class="score-bar" id="score-bar">
+        <div id="pill-purple" class="team-pill purple">
+          <span>🟣 보라 팀</span>
+          <span id="score-purple" class="score-value">0</span>
+        </div>
+        <div id="hud-timer" class="timer-box">05:00</div>
+        <div id="pill-yellow" class="team-pill yellow">
+          <span id="score-yellow" class="score-value">0</span>
+          <span>노랑 팀 🟡</span>
+        </div>
+      </div>
+
+      <div id="capture-banner" class="capture-banner">
+        <div id="capture-banner-text" class="capture-banner-text">🚩 깃발 점령 중!</div>
+        <div class="capture-progress-track">
+          <div id="capture-progress-fill" class="capture-progress-fill"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 상대 명중 시 화려한 '맞추기 성공!' 팝업 배너 -->
+    <div id="hit-success-banner" class="hit-success-banner" aria-live="polite">
+      <div class="hit-success-burst"></div>
+      <div class="hit-success-badge">
+        <div class="hit-success-title">🎯 맞추기 성공!</div>
+        <div id="hit-success-sub" class="hit-success-sub">❄️ 상대 명중! +1점</div>
+      </div>
+    </div>
+
+    <div id="toast-banner" class="toast-banner"></div>
+    <div id="event-feed" class="event-feed"></div>
+
+    <!-- Shift 조준점 이동 모드 시 캐릭터 주위에 나타나는 원형 조준 범위 -->
+    <div id="aim-circle" class="aim-circle"></div>
+    <div id="crosshair" class="crosshair"></div>
+
+    <div id="ghost-banner">
+      <div class="ghost-title">👻 아야! 유령 상태입니다</div>
+      <div id="ghost-countdown" class="ghost-sub">자기 팀 깃발 근처에서 10초 뒤 부활해요!</div>
+    </div>
+
+    <div id="aim-mode-badge">🎯 조준점 이동 모드 ON (원 안에서 I/J/K/L 또는 클릭 · Shift로 해제)</div>
+    <div id="stealth-badge">🌿 수풀 은신 중 (상대에게 닉네임 숨김)</div>
+
+    <div class="hud-bottom-center">
+      <div class="ammo-panel">
+        <div class="panel-label">눈덩이 (Enter / 좌클릭 / F)</div>
+        <div id="ammo-balls" class="ammo-balls">⚪⚪</div>
+        <div id="reload-bar" class="reload-bar"><div id="reload-fill" class="reload-fill"></div></div>
+      </div>
+
+      <div class="item-panel">
+        <div class="panel-label">보유 아이템 (E / 우클릭)</div>
+        <div id="item-slot-body" class="item-slot-body">비어 있음</div>
+      </div>
+    </div>
+
+    <div class="minimap-wrap">
+      <canvas id="minimap-canvas" width="144" height="144"></canvas>
+    </div>
+  </div>
+
+  <!-- 태블릿/모바일용 가상 조이스틱 -->
+  <div id="touch-controls">
+    <div id="touch-pad-left" class="touch-pad-left">
+      <div id="touch-stick" class="touch-stick"></div>
+    </div>
+    <div class="touch-buttons-right">
+      <button id="touch-item" class="touch-act-btn item">아이템</button>
+      <button id="touch-jump" class="touch-act-btn">점프</button>
+      <button id="touch-throw" class="touch-act-btn throw">던지기</button>
+    </div>
+  </div>
+
+  <!-- 조작키 안내 팝업 -->
+  <div id="controls-modal">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h2>🎮 조작키 및 게임 규칙 안내</h2>
+        <button id="btn-close-controls" class="modal-close">✕ 닫기</button>
+      </div>
+      <div class="controls-grid">
+        <div class="ctrl-row"><span>이동</span><span class="key-cap">W A S D / 방향키</span></div>
+        <div class="ctrl-row"><span>시점 회전</span><span class="key-cap">I J K L / 마우스</span></div>
+        <div class="ctrl-row"><span>눈덩이 던지기</span><span class="key-cap">Enter / 좌클릭 / F</span></div>
+        <div class="ctrl-row"><span>점프</span><span class="key-cap">Space</span></div>
+        <div class="ctrl-row"><span>조준점 이동 모드</span><span class="key-cap">Shift (좌/우 토글)</span></div>
+        <div class="ctrl-row"><span>마우스 조준점 이동</span><span class="key-cap">Shift + 원 안 클릭</span></div>
+        <div class="ctrl-row"><span>아이템 사용</span><span class="key-cap">E / 우클릭</span></div>
+        <div class="ctrl-row"><span>눈 미리 보충</span><span class="key-cap">R</span></div>
+      </div>
+      <div style="margin-top:14px; font-size:0.86rem; color:#cbd5e1; line-height:1.55;">
+        • <b>조준점 이동 모드</b>: <b>Shift</b>를 누르면 반투명 조준원이 나타나며, 원 위쪽으로 올릴수록 높고 멀리 포물선으로 날아갑니다.<br />
+        • <b>승리 조건</b>: 상대 팀 언덕 깃발 안에서 <b>5초간 버티면</b> 즉시 승리!<br />
+        • <b>유령 부활</b>: 눈에 맞으면 <b>'아야!'</b> 후 10초간 유령 상태로 자기 깃발 근처에서 대기 후 부활합니다.
+      </div>
+    </div>
+  </div>
+
+  <!-- 경기 종료 / 연말 시상식 화면 -->
+  <div id="result-overlay">
+    <div class="result-card">
+      <div id="winner-title" class="winner-title">🏆 노랑 팀 승리!</div>
+      <div id="winner-sub" class="winner-sub">보라 팀 깃발을 5초간 점령했습니다!</div>
+      <div id="awards-grid" class="awards-grid"></div>
+      <div id="result-online-wait" style="display:none; color:#94a3b8; font-size:0.92rem; margin-bottom:12px;">
+        ⏳ 다른 경기장이 끝나면 선생님이 다음 라운드 대기실로 이동시켜 줍니다!
+      </div>
+      <div id="result-solo-actions" style="display:flex; gap:12px; justify-content:center;">
+        <button id="btn-play-again" class="btn btn-primary">🔄 한 판 더 하기</button>
+        <button id="btn-result-lobby" class="btn btn-ghost">🏠 대기실로 이동</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 1. 에셋 데이터 모듈 (기본 맵 + 12종 복셀 캐릭터) -->
+  <script src="assets/map_snow_forest.js"></script>
+  <script src="assets/characters/registry.js"></script>
+  <script src="assets/characters/alligator_kid.js"></script>
+  <script src="assets/characters/deer_kid.js"></script>
+  <script src="assets/characters/squirrel_boy.js"></script>
+  <script src="assets/characters/rabbit_kid.js"></script>
+  <script src="assets/characters/pajama_kid.js"></script>
+  <script src="assets/characters/hanbok_kid.js"></script>
+  <script src="assets/characters/indian_kid.js"></script>
+  <script src="assets/characters/princess_kid.js"></script>
+  <script src="assets/characters/baseball_kid.js"></script>
+  <script src="assets/characters/hamster_kid.js"></script>
+  <script src="assets/characters/knight_kid.js"></script>
+  <script src="assets/characters/fairy_kid.js"></script>
+
+  <!-- 2. 핵심 게임 엔진 모듈 -->
+  <script src="js/config.js"></script>
+  <script src="js/sound.js"></script>
+  <script src="js/voxelEngine.js"></script>
+  <script src="js/physics.js"></script>
+  <script src="js/entities.js"></script>
+  <script src="js/aiController.js"></script>
+  <script src="js/networkAdapter.js"></script>
+  <script src="js/uiManager.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

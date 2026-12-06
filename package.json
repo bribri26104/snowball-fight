@@ -1,0 +1,16 @@
+{
+  "name": "snowball-fight-online",
+  "version": "1.0.0",
+  "description": "눈 덮인 숲 깃발 쟁탈전 - 학급용 온라인 멀티플레이(최대 30명, 5v5 동시 3경기) 서버",
+  "main": "server/server.js",
+  "scripts": {
+    "start": "node server/server.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "socket.io": "^4.7.5"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
