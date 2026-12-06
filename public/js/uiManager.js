@@ -23,6 +23,8 @@ window.UIManager = (() => {
       this.teamSize = 5;
       this.isReady = false;
       this.viewMode = "student"; // "student" | "admin" | "solo"
+      this.adminVerified = false;
+      this.adminPassword = "";
       this.online = false;
       this.toastTimer = null;
       this.hitBannerTimer = null;
@@ -32,16 +34,56 @@ window.UIManager = (() => {
       this._bindEvents();
       this.renderCharacterList();
 
-      // URL에 ?admin=1 이 있으면 자동으로 관리자 모드 탭 선택
+      // URL에 ?admin=1 이 있으면 자동으로 비밀번호 입력 창 표시
       if (new URLSearchParams(window.location.search).get("admin") === "1") {
-        this.switchViewMode("admin");
+        this.openAdminPinModal();
       }
     }
 
     _bindEvents() {
       // 모드 탭 전환 (학생 / 관리자 / 싱글 연습)
       el("btn-mode-student").addEventListener("click", () => this.switchViewMode("student"));
-      el("btn-mode-admin").addEventListener("click", () => this.switchViewMode("admin"));
+      el("btn-mode-admin").addEventListener("click", () => {
+        if (this.adminVerified) {
+          this.switchViewMode("admin");
+        } else {
+          this.openAdminPinModal();
+        }
+      });
+
+      // 관리자 비밀번호 모달 이벤트
+      const pinModal = el("admin-pin-modal");
+      const pinInput = el("input-admin-pin");
+      const submitAdminPin = () => {
+        const pw = (pinInput.value || "").trim();
+        window.NetworkAdapter.registerAdmin(pw, (res) => {
+          if (res && res.ok) {
+            this.adminVerified = true;
+            this.adminPassword = pw;
+            pinModal.classList.remove("open");
+            el("admin-pin-error").textContent = "";
+            pinInput.value = "";
+            this.switchViewMode("admin");
+          } else {
+            el("admin-pin-error").textContent = (res && res.error) || "비밀번호가 올바르지 않습니다.";
+            pinInput.select();
+          }
+        });
+      };
+      el("btn-admin-pin-confirm").addEventListener("click", submitAdminPin);
+      el("btn-admin-pin-cancel").addEventListener("click", () => {
+        pinModal.classList.remove("open");
+        el("admin-pin-error").textContent = "";
+        pinInput.value = "";
+      });
+      pinInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          submitAdminPin();
+        } else if (e.key === "Escape") {
+          pinModal.classList.remove("open");
+        }
+      });
       el("btn-mode-solo").addEventListener("click", () => this.switchViewMode("solo"));
 
       // 학생 닉네임 변경 -> 온라인 프로필 동기화
@@ -155,14 +197,23 @@ window.UIManager = (() => {
       });
     }
 
+    openAdminPinModal() {
+      const pinModal = el("admin-pin-modal");
+      const pinInput = el("input-admin-pin");
+      el("admin-pin-error").textContent = "";
+      pinInput.value = "";
+      pinModal.classList.add("open");
+      setTimeout(() => pinInput.focus(), 50);
+    }
+
     setConnectionStatus(online) {
       this.online = online;
       const pill = el("connection-pill");
       if (online) {
         pill.className = "conn-pill online";
         pill.textContent = "🟢 온라인 서버 연결됨";
-        if (this.viewMode === "admin") {
-          window.NetworkAdapter.registerAdmin();
+        if (this.viewMode === "admin" && this.adminVerified) {
+          window.NetworkAdapter.registerAdmin(this.adminPassword);
         } else if (this.viewMode === "student") {
           const nickname = (el("input-nickname").value || "").trim() || "눈싸움대장";
           window.NetworkAdapter.joinLobby({ nickname, charId: this.selectedCharId });
@@ -195,7 +246,7 @@ window.UIManager = (() => {
         }
       } else if (mode === "admin") {
         el("lobby-subtitle").innerHTML = "👨‍🏫 모든 학생이 <b>준비완료</b>가 되면 시작 버튼을 눌러 5v5 동시 경기를 시작하세요!";
-        if (this.online) window.NetworkAdapter.registerAdmin();
+        if (this.online && this.adminVerified) window.NetworkAdapter.registerAdmin(this.adminPassword);
       } else {
         el("lobby-subtitle").innerHTML = "🤖 서버 없이 혼자서 AI 친구들과 자유롭게 연습하는 싱글 모드입니다.";
       }

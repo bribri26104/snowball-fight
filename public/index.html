@@ -221,6 +221,20 @@
     </div>
   </div>
 
+  <!-- 관리자 비밀번호 입력 모달 -->
+  <div id="admin-pin-modal" class="pin-modal">
+    <div class="pin-modal-box">
+      <h3>🔒 관리자(선생님) 비밀번호</h3>
+      <p class="pin-modal-desc">관리자 모드로 들어가려면 비밀번호를 입력하세요.</p>
+      <input id="input-admin-pin" class="input-text" type="password" inputmode="numeric" maxlength="12" placeholder="비밀번호 입력" autocomplete="off" />
+      <div id="admin-pin-error" class="pin-modal-error"></div>
+      <div class="pin-modal-actions">
+        <button id="btn-admin-pin-cancel" class="btn btn-ghost">취소</button>
+        <button id="btn-admin-pin-confirm" class="btn btn-primary">확인</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 조작키 안내 팝업 -->
   <div id="controls-modal">
     <div class="modal-box">

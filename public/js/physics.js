@@ -5,6 +5,7 @@ window.VoxelPhysics = (() => {
       this.groundHeight = new Map();
       this.surfaceType = new Map();
       this.solidVoxels = new Set();
+      this.cameraOccluders = new Set();
       this.bushColumns = new Set();
       this.minBound = -53.5;
       this.maxBound = 52.5;
@@ -30,9 +31,12 @@ window.VoxelPhysics = (() => {
         const t = types[tIdx];
         const colKey = `${x},${z}`;
 
+        // 나무 잎사귀(수풀블록) 포함 모든 불투명 지형지물은 카메라 장애물 자동 당김 대상에 등록
+        this.cameraOccluders.add(`${x},${y},${z}`);
+
         if (bushTypeIds.has(t)) {
           this.bushColumns.add(colKey);
-          continue; // 수풀은 충돌 없이 통과
+          continue; // 수풀은 캐릭터 이동 충돌 없이 통과
         }
 
         this.solidVoxels.add(`${x},${y},${z}`);
@@ -79,6 +83,27 @@ window.VoxelPhysics = (() => {
 
     isSolidAt(x, y, z) {
       return this.solidVoxels.has(`${Math.round(x)},${Math.round(y)},${Math.round(z)}`);
+    }
+
+    // 카메라 렌즈 반경(0.32)까지 고려해 나무·언덕·벽 등에 카메라가 파고들지 않도록 판정
+    isCameraBlockedAt(x, y, z) {
+      const r = 0.32;
+      const checks = [
+        [x, y, z],
+        [x + r, y, z],
+        [x - r, y, z],
+        [x, y, z + r],
+        [x, y, z - r],
+        [x, y - 0.25, z],
+        [x, y + 0.25, z],
+      ];
+      for (let i = 0; i < checks.length; i++) {
+        const [cx, cy, cz] = checks[i];
+        if (this.cameraOccluders.has(`${Math.round(cx)},${Math.round(cy)},${Math.round(cz)}`)) {
+          return true;
+        }
+      }
+      return false;
     }
 
     canStepTo(currFootY, targetX, targetZ, isGhost) {

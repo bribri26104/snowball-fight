@@ -881,14 +881,14 @@
     const dy = desiredCam.y - headPos.y;
     const dz = desiredCam.z - headPos.z;
     const totalDist = Math.hypot(dx, dy, dz);
-    const steps = 16;
+    const steps = 28;
     for (let s = 2; s <= steps; s++) {
       const t = s / steps;
       const px = headPos.x + dx * t;
       const py = headPos.y + dy * t;
       const pz = headPos.z + dz * t;
-      if (physics.isSolidAt(px, py, pz)) {
-        const safeT = Math.max(0.28, (s - 1.35) / steps);
+      if (physics.isCameraBlockedAt(px, py, pz)) {
+        const safeT = Math.max(0.22, (s - 1.6) / steps);
         const safeDist = totalDist * safeT;
         return {
           pos: new THREE.Vector3(
@@ -896,11 +896,12 @@
             headPos.y + dy * safeT,
             headPos.z + dz * safeT
           ),
-          occluded: safeDist < 3.6,
+          blocked: true,
+          occluded: safeDist < 3.4,
         };
       }
     }
-    return { pos: desiredCam, occluded: false };
+    return { pos: desiredCam, blocked: false, occluded: false };
   }
 
   function updateKeyboardCameraAndAim(dt) {
@@ -1309,7 +1310,8 @@
           h.z - Math.cos(camYaw) * Math.cos(camPitch) * camDist
         );
         const safeResult = computeSafeCameraPos(headPos, desiredCam);
-        camera.position.lerp(safeResult.pos, 0.28);
+        // 장애물에 막히면 즉시 앞으로 당기고, 트이면 부드럽게 복귀
+        camera.position.lerp(safeResult.pos, safeResult.blocked ? 0.65 : 0.2);
         h.rig.setOccluded(safeResult.occluded);
         camera.lookAt(
           h.x + Math.sin(camYaw) * 8,

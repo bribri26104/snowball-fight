@@ -7,6 +7,7 @@ const { Server } = require("socket.io");
 const { RoomManager } = require("./roomManager");
 
 const PORT = process.env.PORT || 3000;
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "1234";
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server, {
@@ -39,17 +40,26 @@ io.on("connection", (socket) => {
   // 초기 대기실 상태 전송
   socket.emit("lobby:update", rooms.getLobbySnapshot());
 
-  // 관리자(선생님) 모드 진입
-  socket.on("admin:register", () => {
+  // 관리자(선생님) 모드 진입 (비밀번호 검증 필수)
+  socket.on("admin:register", (payload = {}, ack) => {
+    const pw = String((payload && payload.password) || "").trim();
+    if (pw !== ADMIN_PASSWORD) {
+      const errRes = { ok: false, error: "비밀번호가 올바르지 않습니다." };
+      socket.emit("admin:registered", errRes);
+      if (typeof ack === "function") ack(errRes);
+      return;
+    }
     rooms.addAdmin(socket.id);
     // 관리자가 이전에 학생 대기실에 있었다면 학생 목록에서 제외
     if (rooms.lobbyPlayers.has(socket.id)) {
       rooms.lobbyPlayers.delete(socket.id);
       broadcastLobby();
     }
-    socket.emit("admin:registered", { ok: true });
+    const okRes = { ok: true };
+    socket.emit("admin:registered", okRes);
     socket.emit("lobby:update", rooms.getLobbySnapshot());
     socket.emit("admin:dashboard", rooms.getAdminDashboardSnapshot());
+    if (typeof ack === "function") ack(okRes);
   });
 
   // 학생 대기실 참가 / 프로필 업데이트

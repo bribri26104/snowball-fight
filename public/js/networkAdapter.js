@@ -94,9 +94,23 @@ window.NetworkAdapter = (() => {
       return currentArenaId;
     },
 
-    registerAdmin() {
-      isAdmin = true;
-      if (socket && connected) socket.emit("admin:register");
+    registerAdmin(password, ack) {
+      if (socket && connected) {
+        socket.emit("admin:register", { password }, (res) => {
+          if (res && res.ok) {
+            isAdmin = true;
+          } else {
+            isAdmin = false;
+          }
+          if (typeof ack === "function") ack(res || { ok: false, error: "인증 실패" });
+        });
+      } else {
+        const ok = String(password || "").trim() === "1234";
+        isAdmin = ok;
+        if (typeof ack === "function") {
+          ack(ok ? { ok: true } : { ok: false, error: "비밀번호가 올바르지 않습니다." });
+        }
+      }
     },
 
     joinLobby(payload, ack) {
